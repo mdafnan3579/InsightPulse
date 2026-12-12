@@ -1,8 +1,22 @@
 # InsightPulse: Beginner's Step-by-Step Build Guide
 
-This guide explains how to build **InsightPulse** from nothing to a running app on AWS. It is written for a beginner. Each step says **what** you build, **why** it matters, **how** to do it, and **how to check** that it works.
+This guide explains **how InsightPulse was built**, step by step, for a beginner. For every step you get:
 
-It is based on `document.MD.md`, which holds the exact prompts you paste into Claude Code. This file explains what those prompts do and what you should learn at each step.
+- **Goal**: what we are trying to achieve
+- **What was built**: the exact files, and what each one does
+- **Key ideas**: the concepts you should understand
+- **Check it**: commands that prove it works
+
+The exact prompts for each step are in `document.MD.md`. This file explains what those steps produced.
+
+> **About the comments in the code.** You asked for a "hashtag line" on every function explaining why it exists. In Python and shell scripts, comments start with `#`. In TypeScript (the language this project uses), `#` is **not** a comment and would break the code. TypeScript comments start with `//`. So every function has a comment like this right above it:
+>
+> ```ts
+> // WHY: one place to create the Claude client. ...
+> export function createAnthropic(apiKey: string | undefined) { ... }
+> ```
+>
+> Every file also starts with a `// ====` header explaining why the whole file exists. SQL files use `--` for comments, and the CSS file uses `/* ... */`.
 
 ---
 
@@ -11,20 +25,24 @@ It is based on `document.MD.md`, which holds the exact prompts you paste into Cl
 0. [The big picture](#0-the-big-picture)
 1. [Words you need to know](#1-words-you-need-to-know)
 2. [Install your tools](#2-install-your-tools)
-3. [Set up the empty project](#3-set-up-the-empty-project)
-4. [How to work with Claude Code](#4-how-to-work-with-claude-code)
-5. [Step 1: Plan and repo](#step-1-plan-and-repo)
-6. [Step 2: Database](#step-2-database)
-7. [Step 3: Backend API](#step-3-backend-api)
-8. [Step 4: The four AI agents](#step-4-the-four-ai-agents)
-9. [Step 5: Langfuse and OpenTelemetry (watching the AI)](#step-5-langfuse-and-opentelemetry-watching-the-ai)
-10. [Step 6: React frontend](#step-6-react-frontend)
-11. [Step 7: Tests and evals](#step-7-tests-and-evals)
-12. [Step 8: Docker](#step-8-docker)
-13. [Step 9: AWS with CDK](#step-9-aws-with-cdk)
-14. [Step 10: CI/CD and monitoring](#step-10-cicd-and-monitoring)
-15. [Final checklist](#final-checklist)
-16. [When things go wrong](#when-things-go-wrong)
+3. [Run the app in 5 minutes](#3-run-the-app-in-5-minutes)
+4. [How the code is organised (file by file)](#4-how-the-code-is-organised-file-by-file)
+5. [Follow a request through the code](#5-follow-a-request-through-the-code)
+6. [How we work with Claude Code](#6-how-we-work-with-claude-code)
+7. [Step 1: Plan and repo](#step-1-plan-and-repo)
+8. [Step 2: Database](#step-2-database)
+9. [Step 3: Backend API](#step-3-backend-api)
+10. [Step 4: The four AI agents](#step-4-the-four-ai-agents)
+11. [Step 5: Langfuse and OpenTelemetry](#step-5-langfuse-and-opentelemetry-)
+12. [Step 6: React frontend](#step-6-react-frontend)
+13. [Step 7: Tests and evals](#step-7-tests-and-evals)
+14. [Step 8: Docker](#step-8-docker--not-built-yet)
+15. [Step 9: AWS with CDK](#step-9-aws-with-cdk--not-built-yet)
+16. [Step 10: CI/CD and monitoring](#step-10-cicd-and-monitoring--not-built-yet)
+17. [When things go wrong](#when-things-go-wrong)
+18. [Exercises to learn the code](#exercises-to-learn-the-code)
+
+**Status:** Steps 1, 2, 3, 4 and 6 are built, and Step 7's tests are done (53 tests pass). Steps 5, 8, 9 and 10 and Step 7's evals still need to be built.
 
 ---
 
@@ -32,593 +50,710 @@ It is based on `document.MD.md`, which holds the exact prompts you paste into Cl
 
 ### What the app does
 
-InsightPulse is a small **AI research tool**. A researcher wants to learn what experts think about some vendors (companies). Instead of doing every interview by hand, an AI does the interview and then turns the answers into charts.
-
-The flow has six parts:
+InsightPulse is an **AI research tool**. A researcher wants to know what industry experts think about some vendors (companies). Instead of interviewing everyone by hand, an AI does the interviews and then turns the answers into charts.
 
 | # | Part | What happens | Who uses it |
 | --- | --- | --- | --- |
-| 1 | **Study** | The researcher signs up, creates a study (a topic plus 5 to 8 questions) and gets a share link. | Researcher |
-| 2 | **Interview** | An expert opens the link (no account needed). An AI asks the questions one by one and asks a follow-up if an answer is vague. When it is finished, the AI writes `<<DONE>>`. | Expert |
-| 3 | **Extraction** | In the background, another AI reads the finished interview and pulls out "signals": vendor name, sentiment (-1 bad to +1 good), purchase intent and a quote. | Runs automatically |
-| 4 | **Dashboard** | Charts of sentiment over time per vendor, a vendor table and the transcripts. | Researcher |
-| 5 | **Ask** | The researcher types a question like "Which vendors are losing customers?" and an AI answers using the database. | Researcher |
-| 6 | **Weekly brief** | Every Monday an AI writes a short summary for each study. | Runs automatically |
+| 1 | **Study** | The researcher signs up, creates a study (topic + 5–8 questions), activates it, and copies a share link. | Researcher |
+| 2 | **Interview** | An expert opens the link (no account). The AI asks the questions one by one, asks a follow-up when an answer is vague, and its replies "type" live. When done, the AI writes `<<DONE>>`. | Expert |
+| 3 | **Extraction** | In the background, another AI reads the finished interview and pulls out **signals**: vendor, sentiment (−1 to +1), purchase intent, and a quote. Any quote the expert never said is thrown away. | Automatic |
+| 4 | **Dashboard** | A chart of sentiment over time per vendor, a vendor table, and the transcripts. | Researcher |
+| 5 | **Ask** | The researcher types "Which vendors are losing customers?" and an AI answers from the data, with quotes. | Researcher |
+| 6 | **Weekly brief** | Every Monday an AI writes a short summary for each active study. | Automatic |
 
 ### How the pieces fit together
 
 ```text
-   Researcher's browser            Expert's browser
-           │                              │
-           ▼                              ▼
-   ┌─────────────────────────────────────────────┐
-   │      React web app  (apps/web)              │
-   └─────────────────────────────────────────────┘
-                        │  HTTP requests (/api/...)
-                        ▼
-   ┌─────────────────────────────────────────────┐
-   │      API server  (apps/api, Express)        │──► Claude (Interviewer, Research)
-   └─────────────────────────────────────────────┘
-          │                         │
-          ▼                         ▼  "please extract this interview"
-   ┌──────────────┐          ┌──────────────┐
-   │  PostgreSQL  │◄─────────│ Redis queue  │
-   │  (database)  │          │  (BullMQ)    │
-   └──────────────┘          └──────────────┘
-          ▲                         │
-          │                         ▼
-          │                 ┌──────────────┐
-          └─────────────────│   Worker     │──► Claude / Qwen (Extraction, Report)
-                            └──────────────┘
+   Researcher's browser                 Expert's browser
+   (http://localhost:5173)              (/i/<share-token>)
+             │                                   │
+             ▼                                   ▼
+   ┌───────────────────────────────────────────────────────┐
+   │  apps/web  — React app (pages, charts, chat)           │
+   └───────────────────────────────────────────────────────┘
+                     │  fetch("/api/...")  (Vite forwards to :3000)
+                     ▼
+   ┌───────────────────────────────────────────────────────┐
+   │  apps/api  — Express API (app.ts + routes/*)           │──► Claude: Interviewer (streaming)
+   │                                                        │──► Claude: Research agent (Ask)
+   └───────────────────────────────────────────────────────┘
+          │ read/write                 │ "extract interview X"
+          ▼                            ▼
+   ┌──────────────┐           ┌──────────────────────────┐
+   │  PostgreSQL  │◄──────────│  Job queue               │
+   │  (PGlite or  │           │  • BullMQ + Redis, or    │──► Claude/Qwen: Extraction
+   │   real PG)   │           │  • in-process (no Redis) │──► Claude: Report (Mondays)
+   └──────────────┘           └──────────────────────────┘
 
-   Everything sends "traces" to Langfuse + Jaeger so you can see what happened.
+   packages/shared — the data shapes (zod schemas) both sides agree on
 ```
 
 ### The four AI agents
 
-An **agent** here is simply a piece of code that calls an AI model with a specific job.
+An **agent** here is a piece of code that calls an AI model to do one specific job.
 
-| Agent | Job | Default model | Where it runs |
-| --- | --- | --- | --- |
-| Interviewer | Chats with the expert, streams replies | Claude Sonnet 5.5 | API request |
-| Extraction | Turns a transcript into structured signals | Claude Haiku 5.5 (or Qwen) | Background worker |
-| Research | Answers researcher questions with read-only database tools | Sonnet 5.5 (Opus 5.5 for "deep" answers) | API request |
-| Report | Writes the weekly brief | Sonnet 5.5 | Scheduled background job |
+| Agent | File | Job | Default model | Runs in |
+| --- | --- | --- | --- | --- |
+| Interviewer | `apps/api/src/ai/interviewer.ts` | Chats with the expert, streams replies | `claude-sonnet-5-5` | API request |
+| Extraction | `apps/api/src/ai/extraction.ts` | Turns a transcript into signals | `claude-haiku-5-5` (or Qwen) | Background job |
+| Research | `apps/api/src/ai/researchAgent.ts` | Answers questions using read-only database tools | `claude-sonnet-5-5`, `claude-opus-5-5` for "Deep answer" | API request |
+| Report | `apps/api/src/ai/reportAgent.ts` | Writes the weekly brief | `claude-sonnet-5-5` | Monday job |
 
 ---
 
 ## 1. Words you need to know
 
-Don't worry about knowing all of these deeply now. Come back here when a word confuses you.
+Come back to this table whenever a word confuses you.
 
 | Word | Simple meaning |
 | --- | --- |
-| **Node.js** | Lets you run JavaScript outside a browser, on a server. We use Node 24. |
-| **TypeScript** | JavaScript with types. It catches mistakes before the code runs. |
-| **npm** | Node's package manager. It downloads libraries (`npm install`). |
-| **Monorepo / workspaces** | One Git repo that holds several projects (API, web, shared code). |
+| **Node.js** | Runs JavaScript outside the browser, on a server or your laptop. |
+| **TypeScript** | JavaScript with types. The compiler (`tsc`) catches mistakes before the code runs. |
+| **npm / package** | npm downloads libraries ("packages") listed in `package.json`. |
+| **Monorepo / workspaces** | One Git repo holding several projects (`apps/api`, `apps/web`, `packages/shared`). |
 | **ES `import`** | The modern way to load code: `import x from "y"`. We never use the old `require()`. |
-| **API** | The server that the browser talks to, using URLs like `/api/studies`. |
-| **Express** | A popular Node library for building APIs. |
-| **PostgreSQL (Postgres)** | The database where all data is stored in tables. |
-| **Drizzle** | A TypeScript tool to define database tables and run queries. |
-| **Migration** | A file that changes the database structure (for example, "create table studies"). |
+| **API** | The backend URLs the browser calls, like `GET /api/studies`. |
+| **Express** | A Node library for building APIs: "when a request comes to this URL, run this function". |
+| **Middleware** | A function that runs **before** your route, e.g. "check the user is logged in". |
+| **PostgreSQL (Postgres)** | The database. Data lives in tables (rows and columns). |
+| **PGlite** | A real Postgres compiled to WebAssembly that runs **inside** Node. It needs no install, so you can learn without Docker. |
+| **Drizzle** | A TypeScript library to define tables and write type-safe queries. |
+| **Migration** | A SQL file that changes the database structure ("create table studies"). |
 | **Seed** | A script that fills the database with demo data. |
-| **Redis** | A very fast in-memory store. We use it for the job queue and rate limiting. |
-| **BullMQ** | A job queue on top of Redis. The API adds a job; the worker does it later. |
-| **Worker** | A separate process that does slow background jobs. |
-| **Zod** | A library that checks data has the right shape (for example, "sentiment must be a number from -1 to 1"). |
-| **JWT** | A signed token that proves who is logged in. We store it in a cookie. |
-| **Streaming** | Sending the AI reply word by word, so the user sees it type out live. |
-| **LLM** | Large Language Model, the AI (Claude, Qwen). |
-| **Tool call** | When the AI asks your code to run a function (for example, "query the database") and use the result. |
-| **Langfuse** | A website that shows every AI call: prompt, answer, tokens, cost, speed. |
-| **OpenTelemetry (OTel)** | A standard way to record "traces" (what happened, in what order, how long). |
-| **Trace / span** | A trace is one whole request; spans are the steps inside it. |
-| **Jaeger** | A local tool to view traces. |
-| **Eval** | A test that scores how good the AI's answers are. |
-| **Docker** | Packs your app and everything it needs into an "image" that runs the same anywhere. |
-| **docker compose** | Starts several containers together (database, Redis, API...). |
-| **AWS** | Amazon's cloud. We run the app there. |
-| **CDK** | Write AWS infrastructure as TypeScript code instead of clicking in the console. |
-| **CI/CD** | GitHub automatically tests (CI) and deploys (CD) your code on every push. |
+| **Transaction** | A group of database changes that all succeed together or all fail together. |
+| **Redis / BullMQ** | Redis is a fast in-memory store. BullMQ uses it as a **job queue**: the API adds a job and a **worker** does it later. |
+| **zod** | Checks that data has the right shape ("sentiment must be a number from −1 to 1"). |
+| **JWT / cookie** | After login, the server gives the browser a signed token stored in a cookie. Every later request carries it, proving who you are. |
+| **bcrypt / hash** | Turns a password into a scrambled value that can't be turned back. We store only that. |
+| **Streaming** | Sending the AI's reply piece by piece, so the user sees it appear live. |
+| **LLM** | Large Language Model: the AI (Claude, Qwen). |
+| **System prompt** | The instructions we give the model before the conversation. |
+| **Tool / tool call** | A function we describe to the model. The model can ask us to run it ("run `vendor_summary`") and then use the result. |
+| **Agent loop** | Model asks for a tool → we run it → send the result back → repeat until it answers. |
+| **Hallucination** | When an AI states something that isn't true, such as a quote nobody said. |
+| **Keyset pagination** | Loading lists page by page using "give me rows after this one" instead of "skip 1000 rows". |
+| **React / component** | React builds the UI from components: functions that return what to show. |
+| **Hook** | A React function starting with `use...` that adds state or data to a component. |
+| **TanStack Query** | A library that fetches server data, caches it and tracks loading and error states for you. |
+| **Vite** | The frontend dev server and build tool. |
+| **Mock / fake** | A pretend version of something (like Claude) used in tests, so tests are free and predictable. |
 
 ---
 
 ## 2. Install your tools
 
-Install these once on your computer.
-
-| Tool | Why | How to check it's installed |
+| Tool | Why | Check |
 | --- | --- | --- |
-| **Node.js 24** | Runs the code | `node -v` shows `v24.x` |
+| **Node.js 24 LTS** | Runs everything (Node 20 also works for now) | `node -v` |
 | **Git** | Saves versions of your code | `git --version` |
-| **Docker Desktop** | Runs Postgres, Redis and later the app | `docker --version` |
-| **Claude Code** | Writes the code with you | `claude --version` |
-| **VS Code** (optional) | Code editor | open it |
-| **AWS CLI** (step 9) | Talk to AWS | `aws --version` |
-| **AWS CDK** (step 9) | Deploy infrastructure | `npx cdk --version` |
+| **VS Code** (recommended) | Editor | open it |
+| **Docker Desktop** | Only needed from Step 8 (optional before) | `docker --version` |
+| **Claude Code** | Builds the code with you | `claude --version` |
 
-Accounts you will need (some only later):
+Accounts:
 
-- **Anthropic** API key (for Claude) – needed from Step 4.
-- **Langfuse** account (free cloud tier is fine) – needed from Step 5.
-- **Qwen** endpoint (optional) – an OpenAI-compatible URL, key and model id.
-- **GitHub** account – for the repo and CI/CD (Step 10).
-- **AWS** account – for deployment (Step 9). Set a **$50 monthly budget alert first**.
+- **Anthropic API key**: needed for interviews, extraction, Ask and reports.
+- **Langfuse** (Step 5), **GitHub** (Step 10), **AWS** (Step 9). Set a **$50 monthly AWS budget alert** before deploying anything.
 
-> 🔐 **Golden rule:** API keys go in a `.env` file that is **never** committed to Git. Only `.env.example` (with empty values) is committed.
+> 🔐 **Golden rule:** secrets go in `.env`, which Git ignores. Only `.env.example` (with empty values) is committed.
 
 ---
 
-## 3. Set up the empty project
+## 3. Run the app in 5 minutes
 
-1. Create an empty folder and make it a Git repo:
+```bash
+# 1. install all packages for every workspace
+npm install
 
-   ```bash
-   mkdir insightpulse
-   cd insightpulse
-   git init
-   ```
+# 2. create your settings file (skip if .env already exists)
+cp .env.example .env
+#    then open .env and set:
+#    JWT_SECRET=<32+ random characters>
+#        generate one: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+#    ANTHROPIC_API_KEY=<your key>   (without it, AI features answer "not configured")
 
-2. Create a `docs` folder and put your original guide in it:
-   - `docs/GUIDE.md` – your original InsightPulse guide (this is the "spec": the detailed description of every phase).
-   - `docs/OBSERVABILITY.md` – the "Langfuse, OTel and models" tab exported to Markdown.
+# 3. create the database and demo data
+npm run db:seed
 
-3. Make your first commit:
-
-   ```bash
-   git add .
-   git commit -m "docs: add guide and observability spec"
-   ```
-
----
-
-## 4. How to work with Claude Code
-
-You build the whole project in **ten prompts**, one per step. For each step, repeat this loop:
-
-```text
- ┌──────────────────────────────────────────────────────────┐
- │ 1. Run `claude` in the repo root                          │
- │ 2. Press Shift+Tab to switch to PLAN MODE                 │
- │ 3. Paste the prompt for this step (from document.MD.md)   │
- │ 4. READ the plan Claude shows you. Ask questions if       │
- │    something is unclear. Then approve it.                 │
- │ 5. Let Claude write the code and run the commands         │
- │ 6. Do the "Check" for this step yourself                  │
- │ 7. Commit:  git add . && git commit -m "feat: ..."         │
- │ 8. Type /clear to start fresh for the next step           │
- └──────────────────────────────────────────────────────────┘
+# 4. start the backend (port 3000) and the frontend (port 5173) together
+npm run dev
 ```
 
-Why this way?
+Open **http://localhost:5173** and log in with `demo@insightpulse.dev` / `demo-password-123`.
 
-- **Plan mode** lets you see what Claude will do before it changes files. This is how you learn.
-- **One step at a time** keeps each change small, so a mistake is easy to find.
-- **Commit after each step** gives you a safe point to go back to (`git log`, `git diff`).
-- **`/clear`** gives Claude a clean memory; it re-reads `CLAUDE.md` and `docs/` each time.
+**Try the whole flow:**
 
-> 💡 **Beginner tip:** After each step, ask Claude "Explain the files you just created, one by one, like I'm a beginner." This is the fastest way to learn the code.
+1. Open the demo study and look at the **Dashboard** tab: Redshift trends down, Databricks trends up.
+2. **Transcripts** tab: click an interview to read it.
+3. **Ask** tab: click "Which vendors are losing customers?" (this needs the API key).
+4. Copy the **interview link**, open it in a private window, and answer like an expert. When the AI finishes, the interview is extracted in the background and new signals appear on the dashboard.
+5. **Reports** tab: run `npm run report:run` in a second terminal (stop `npm run dev` first; see the note below), then refresh.
 
-> ⚠️ The prompts were not tested against real Anthropic, Langfuse or AWS accounts, so expect small fixes in Steps 5, 9 and 10. That is normal: tell Claude the error message and ask it to fix it.
+> ⚠️ PGlite (the built-in database) allows **one program at a time**. Stop `npm run dev` (Ctrl+C) before running `db:seed`, `db:migrate` or `report:run`. With a real Postgres from Docker, this limit goes away.
+
+---
+
+## 4. How the code is organised (file by file)
+
+```text
+InsightPulse/
+├── package.json              root: workspaces + scripts that run everything
+├── tsconfig.base.json        TypeScript settings shared by all packages
+├── tsconfig.json             "build shared first, then api" (project references)
+├── eslint.config.js          code checker; also forbids require()
+├── .env.example              list of settings, no secrets
+├── CLAUDE.md                 rules Claude Code follows in this repo
+├── docs/PLAN.md              user stories, tables, every API route
+│
+├── packages/shared/src/index.ts   ← START READING HERE
+│     zod schemas + types for every request/response. Both backend and
+│     frontend import from here, so they can never disagree on a shape.
+│
+├── apps/api/                       BACKEND
+│   ├── drizzle/                    generated SQL migrations
+│   │   ├── 0000_init.sql           creates all tables
+│   │   └── 0001_agent_reader_role.sql   the read-only role for AI agents
+│   ├── src/
+│   │   ├── config.ts               reads + checks env vars with zod
+│   │   ├── logger.ts               one JSON log line per event
+│   │   ├── errors.ts               AppError + the one error handler ({code, message})
+│   │   ├── deps.ts                 the "dependencies" object passed to routes
+│   │   ├── runtime.ts              builds the real DB / Redis / AI clients
+│   │   ├── app.ts                  builds the Express app (middleware + routes)
+│   │   ├── instrumentation.ts      turns tracing on before the app loads (Step 5)
+│   │   ├── telemetry.ts            OTel + Langfuse setup, masking, observe() (Step 5)
+│   │   ├── server.ts               starts the API, graceful shutdown
+│   │   ├── worker.ts               BullMQ worker process (needs Redis)
+│   │   ├── db/
+│   │   │   ├── schema.ts           the tables, in TypeScript
+│   │   │   ├── client.ts           connect to PGlite or real Postgres
+│   │   │   ├── queries.ts          shared read queries + runAsAgentReader
+│   │   │   └── seed.ts             demo data (30 signals over 90 days)
+│   │   ├── auth/
+│   │   │   ├── password.ts         bcrypt hash / verify
+│   │   │   ├── jwt.ts              sign / verify login tokens, cookie settings
+│   │   │   └── middleware.ts       requireAuth: only logged-in users pass
+│   │   ├── middleware/rateLimit.ts limit requests per IP (Redis or memory)
+│   │   ├── lib/                    small helpers: pagination, Postgres errors, dates, tokens
+│   │   ├── routes/
+│   │   │   ├── auth.ts             signup / login / logout / me
+│   │   │   ├── studies.ts          studies, dashboard data, Ask, reports
+│   │   │   ├── public.ts           the expert's interview (no login)
+│   │   │   ├── feedback.ts         thumbs up / down
+│   │   │   └── serializers.ts      database row → API JSON
+│   │   ├── ai/
+│   │   │   ├── models.ts           which model per task + fallback on overload
+│   │   │   ├── claude.ts           shared Claude settings + usage logging
+│   │   │   ├── providers/qwen.ts   second AI provider (OpenAI-compatible)
+│   │   │   ├── prompts.ts          the 4 system prompts (Langfuse or local copy)
+│   │   │   ├── langfuse.ts         Langfuse client, feedback scores (Step 5)
+│   │   │   ├── interviewer.ts      Interviewer agent (streaming)
+│   │   │   ├── extraction.ts       Extraction agent (tool call → signals)
+│   │   │   ├── grounding.ts        drop quotes the expert never said
+│   │   │   ├── researchTools.ts    the safe database tools the agent may call
+│   │   │   ├── researchAgent.ts    the Ask agent loop (max 6 tool calls)
+│   │   │   └── reportAgent.ts      weekly brief writer
+│   │   ├── jobs/
+│   │   │   ├── queue.ts            BullMQ queue OR in-process queue
+│   │   │   └── extractionJob.ts    load transcript → extract → save
+│   │   └── scripts/                migrate, seed, runReports, seedPrompts
+│   └── test/                       43 backend tests (fake Claude, in-memory DB)
+│
+└── apps/web/                       FRONTEND
+    ├── index.html, vite.config.ts  page shell + dev server (with /api proxy)
+    └── src/
+        ├── main.tsx                start React, set up router + data cache
+        ├── App.tsx                 which page for which URL
+        ├── styles.css              all styling (light + dark mode)
+        ├── api/client.ts           api() — the one fetch wrapper
+        ├── api/hooks.ts            one hook per API call (TanStack Query)
+        ├── lib/stream.ts           read the streamed reply, hide <<DONE>>
+        ├── lib/weekly.ts           reshape weekly rows for the chart
+        ├── components/             Layout, RequireAuth, States, StatusBadge,
+        │                           SentimentChart, VendorTable, Transcripts,
+        │                           AskBox, ReportsTab
+        └── pages/                  LoginPage, StudiesPage, StudyPage,
+                                    InterviewPage, NotFoundPage
+```
+
+**Suggested reading order:** `packages/shared/src/index.ts` → `apps/api/src/db/schema.ts` → `app.ts` → `routes/auth.ts` → `routes/public.ts` → `ai/interviewer.ts` → `jobs/extractionJob.ts` → `ai/extraction.ts` → `ai/researchAgent.ts` → `apps/web/src/App.tsx` → `pages/InterviewPage.tsx`.
+
+---
+
+## 5. Follow a request through the code
+
+Tracing one request from start to finish is the fastest way to understand a codebase.
+
+### A. A researcher logs in
+
+```text
+LoginPage.tsx  submit()
+  → credentialsSchema.safeParse()          (shared: check the form in the browser)
+  → useAuthAction("login")  → api("/api/auth/login")
+        ↓  HTTP POST (Vite proxy → :3000)
+app.ts   express.json() → cookieParser() → authLimiter
+routes/auth.ts  POST /login
+  → credentialsSchema.parse(req.body)      (check again: never trust the browser)
+  → select user by email → verifyPassword() (bcrypt)
+  → res.cookie(AUTH_COOKIE, signToken())   (httpOnly JWT cookie)
+        ↓
+hooks.ts onSuccess → store the user → the app re-renders logged in
+```
+
+### B. An expert answers a question (the most important flow)
+
+```text
+InterviewPage.tsx  send()
+  → shows the expert's bubble + an empty reply bubble right away
+  → fetch POST /api/public/interviews/:id/messages
+        ↓
+routes/public.ts
+  1. validate the text, load the interview + study + questions
+  2. INSERT the expert's message (so it is never lost)
+  3. streamInterviewerReply()             (ai/interviewer.ts)
+        → withFallback(): Sonnet; if overloaded (429/529) → Haiku
+        → anthropic.beta.messages.stream(...)
+        → every text piece → onText() → res.write(piece)  ──► browser
+  4a. on failure: DELETE the expert's message, answer 502
+      (or write <<ERROR>> if the stream had already started)
+  4b. on success: save the reply without <<DONE>>
+      if it contained <<DONE>>: mark the interview completed
+                                 jobs.enqueueExtraction(id)
+        ↓
+lib/stream.ts readTextStream()  → parseStreamText() hides the markers
+InterviewPage updates the reply bubble on every piece; shows "Thank you" when done
+```
+
+### C. The background extraction
+
+```text
+jobs/queue.ts   (BullMQ worker, or setImmediate without Redis)
+  → jobs/extractionJob.ts processExtraction(interviewId)
+      → load the transcript
+      → ai/extraction.ts extractSignals()
+           Haiku: forced tool call "record_signals", thinking disabled
+           (Sonnet/Opus can't force a tool, so they use tool_choice "auto")
+           or Qwen if MODEL_EXTRACTION=qwen (JSON mode)
+      → zod checks each signal (−1..1, allowed intents…)
+      → grounding.ts drops quotes not in the expert's words
+      → one transaction: delete old signals for this interview, insert the new ones
+```
+
+### D. The researcher asks a question
+
+```text
+AskBox.tsx → POST /api/studies/:id/ask
+routes/studies.ts → loadOwnedStudy() (404 if not yours) → askResearchAgent()
+ai/researchAgent.ts loop (max 6 tool calls):
+   Claude replies "call vendor_summary" → researchTools.ts runResearchTool()
+      → zod checks the arguments
+      → runAsAgentReader(): READ ONLY transaction + SET ROLE agent_reader
+      → db/queries.ts vendorSummary(studyId fixed by OUR code)
+   result goes back to Claude → … → final Markdown answer with quotes
+AskBox shows the answer + 👍/👎 → POST /api/feedback
+```
+
+---
+
+## 6. How we work with Claude Code
+
+For each step, repeat this loop:
+
+```text
+1. Run `claude` in the repo root
+2. Press Shift+Tab for PLAN MODE
+3. Paste the step's prompt (from document.MD.md)
+4. READ the plan. Ask questions. Approve.
+5. Let Claude write and run the code
+6. Run the step's "Check it" commands yourself
+7. Commit:  git add -A && git commit -m "feat: ..."
+8. /clear, then the next step
+```
+
+> 💡 After each step, ask Claude: "Explain the files you just created, one by one, like I'm a beginner."
+
+**What actually happened in this repo:** you didn't have `docs/GUIDE.md` yet and Docker wasn't installed, so Steps 2, 3, 4 and 6 were built together, using `document.MD.md` as the spec, with two learning-friendly changes:
+
+- **PGlite** instead of Docker Postgres: `DATABASE_URL=pglite:.data/pglite`.
+- An **in-process job queue** when `REDIS_URL` is not set.
+
+Both are switches in `.env`. The code also supports real Postgres and Redis.
 
 ---
 
 ## Step 1: Plan and repo
 
-**Goal:** Write the project rules and plan, and create the empty folder structure.
+**Goal:** Write the rules and the plan, and create the folder structure.
 
-### What gets created
+**What was built**
 
-| File / folder | What it is |
+| File | Why |
 | --- | --- |
-| `CLAUDE.md` | Rules for Claude: TypeScript, ES `import` only, Node 24, imports end in `.js`, zod for validation, small commits (`feat:` / `fix:`). |
-| `docs/PLAN.md` | User stories, data model (tables and columns) and the API table (every URL). |
-| `apps/api/` | The backend server. |
-| `apps/web/` | The React frontend. |
-| `packages/shared/` | Code used by both (for example, zod schemas and types). |
-| `infra/` | AWS CDK code (filled in Step 9). |
-| `tsconfig.base.json` | Shared TypeScript settings. |
-| ESLint + Prettier | Tools that check and format code style. |
-| `.gitignore` | Tells Git which files to ignore (like `.env`, `node_modules`). |
-| `.env.example` | A template of the environment variables, with no real secrets. |
-| `config.ts` | Reads environment variables and checks them with zod. |
-| `README.md` | How to run the project. |
+| `CLAUDE.md` | Rules for Claude: TypeScript, `import` only, Node 24, imports end in `.js`, zod, small commits, `// WHY:` comments. |
+| `docs/PLAN.md` | User stories, all tables and columns, every API route. |
+| `package.json` (root) | Declares the workspaces and the scripts that run everything. |
+| `tsconfig.base.json`, `tsconfig.json` | Shared TypeScript settings. "Project references" build `shared` before `api`. |
+| `eslint.config.js`, `.prettierrc.json` | Code checker and formatter. |
+| `.gitignore`, `.gitattributes`, `.env.example` | Keep secrets and build output out of Git, and use the same line endings on every OS. |
 
-### Important fix included
+**Key ideas**
 
-The original data model mentions `studies.status`, but the schema forgot it. We add a `status` column with three values: **draft**, **active**, **closed**.
+- **Why a monorepo?** Backend and frontend share types through `packages/shared`. Change a shape once and the compiler checks both sides.
+- **Why `.js` in imports of `.ts` files?** With `"module": "NodeNext"`, TypeScript makes you write the name of the file that will **exist after compiling** (`config.js`).
+- **Fix from the original guide:** the plan adds `studies.status` (`draft` / `active` / `closed`), which the original schema forgot.
 
-### Do it
-
-Paste **Prompt 1** from `document.MD.md`.
-
-### Check
-
-```bash
-npm install
-npm run lint
-npm run typecheck
-```
-
-All pass → commit: `git commit -m "feat: scaffold monorepo"`.
-
-### What you learned
-
-How a monorepo is organized, and why a `CLAUDE.md` with clear rules makes AI coding more consistent.
+**Check it:** `npm install && npm run lint && npm run typecheck`
 
 ---
 
 ## Step 2: Database
 
-**Goal:** Run Postgres and Redis locally and create the tables.
+**Goal:** Define the tables, create them, and fill them with demo data.
 
-### What gets created
+**What was built**
 
-- `docker-compose.yml` with **postgres:17** and **redis:7**.
-- **Drizzle schema**: the tables (users, studies, questions, interviews, messages, signals...).
-- **Migrations**: SQL files that create the tables.
-- **Seed script**: a demo user, one study and about 30 signals spread over 90 days (so charts have data).
-- **`agent_reader` role**: a special database user that can only **read**. The Research agent uses it later so the AI can never change or delete data.
-- A **Vitest** test that runs the migrations and checks the seed data.
+| File | Why |
+| --- | --- |
+| `apps/api/src/db/schema.ts` | Eight tables written in TypeScript: users, studies, questions, interviews, messages, signals, reports, feedback. Enums limit columns to fixed values. A CHECK keeps sentiment between −1 and 1. |
+| `apps/api/drizzle.config.ts` | Tells `drizzle-kit` where the schema is. |
+| `apps/api/drizzle/0000_init.sql` | **Generated** by `npm run db:generate`: the SQL that creates the tables. |
+| `apps/api/drizzle/0001_agent_reader_role.sql` | **Hand-written** migration: creates `agent_reader`, a role that may only `SELECT` (and can't see `users` or `feedback`). |
+| `apps/api/src/db/client.ts` | `createDb(url)` connects to **PGlite** (`pglite:...`) or **real Postgres** (`postgres://...`) and returns the same type either way. |
+| `apps/api/src/db/seed.ts` | A demo user, one active study, 10 interviews and 30 signals over 90 days. Every quote is in its transcript. |
+| `apps/api/src/scripts/migrate.ts`, `seed.ts` | Command-line wrappers: `npm run db:migrate`, `npm run db:seed`. |
 
-### Why the read-only role matters
+**Key ideas**
 
-The AI writes database queries for you. If it made a mistake (or someone tricked it), a normal user could delete data. A read-only role makes that impossible. This is called **least privilege**.
+- **Indexes** (e.g. `signals (study_id, vendor, created_at)`) make the common queries fast.
+- **Least privilege:** the AI agents choose which queries to run, so they run as `agent_reader`. Even if something tricked the AI, Postgres itself would refuse writes. There's a test for exactly this.
+- **Cascading deletes:** deleting a user removes their studies, interviews and signals automatically.
 
-### Do it
-
-Paste **Prompt 2**. Claude will show you the generated SQL before committing. **Read it.** You should see `CREATE TABLE` statements that match `docs/PLAN.md`.
-
-### Check
-
-```bash
-docker compose up -d      # start Postgres and Redis in the background
-npm run db:migrate        # create tables (script name may differ; see README)
-npm run db:seed           # add demo data
-npm test                  # run the database test
-```
-
-Tip: `docker compose ps` shows whether the containers are running.
+**Check it:** `npm run db:seed` prints `"signals":30`. The test `seed › creates about 30 signals over 90 days` also passes.
 
 ---
 
 ## Step 3: Backend API
 
-**Goal:** Build the server that handles sign-up, login, studies and the start of an interview.
+**Goal:** A secure API for sign-up, login, studies and the public interview start.
 
-### What gets created
+**What was built**
 
-| Piece | What it does |
+| File | Why |
 | --- | --- |
-| `createApp()` | Builds the Express app (separate from starting it, so tests can use it). |
-| `server.ts` | Starts the server, and shuts down cleanly (**graceful shutdown**) when stopped. |
-| `errors.ts` | Every error is returned as `{ code, message }`. |
-| JWT cookie auth | Sign up / log in; the token is stored in a cookie. |
-| Studies routes | Create/list/view studies. **Ownership checks**: you can only see your own studies. |
-| Keyset pagination | Loads lists page by page, using `id` as a tie-breaker so items never repeat. |
-| Public interview-start route | Lets the expert start an interview with no account. |
-| `/health` | Returns OK if the server is alive (used by Docker and AWS). |
-| Rate limiting | Limits requests on `/api/auth` and `/api/public`, using Redis. Stops abuse. |
+| `app.ts` | `createApp(deps)` puts things in order: trust proxy → JSON body parser → cookies → rate limits → routes → 404 → error handler. It doesn't listen on a port, so tests can use it directly. |
+| `server.ts` | Starts listening, and shuts down gracefully on SIGTERM: stop taking requests, finish running ones, close the queue and database. |
+| `errors.ts` | `AppError(status, code, message)`. The error handler turns **every** error into `{ code, message }`, and unknown errors become a 500 without leaking details. |
+| `auth/*` | bcrypt passwords, a JWT in an **httpOnly** cookie, and `requireAuth` middleware. |
+| `routes/auth.ts` | `/signup` (**409 `email_taken`** on duplicate, from Postgres error `23505`), `/login`, `/logout`, `/me`. |
+| `routes/studies.ts` | Create/list/get/update studies, transcripts, signals, vendors, weekly data, Ask and reports. **Every** route calls `loadOwnedStudy()`, so another user's study gives **404**. |
+| `lib/pagination.ts` | Keyset cursors over `(created_at, id)`, with `id` as the tie-breaker. |
+| `middleware/rateLimit.ts` | `express-rate-limit` (+ `rate-limit-redis` when Redis exists) on `/api/auth` and `/api/public`. |
+| `routes/public.ts` | `POST /api/public/interviews` starts an interview from the share token (only for **active** studies). |
 
-### Important fixes included
+**Key ideas**
 
-- **Duplicate email:** signing up twice with the same email used to crash with a 500 error. Now it returns **409 `email_taken`** (Postgres error code `23505`).
-- **`.env` loading:** scripts run with `node --env-file=.env` so your variables are actually read.
+- **Validate everything** that comes from outside with zod. The shared schemas are used in both places: the browser checks for instant feedback, and the server checks because it never trusts the browser.
+- **Same message for "wrong email" and "wrong password"**, so attackers can't find out which emails have accounts.
+- **Dependency injection** (`deps.ts`): routes receive `db`, `ai` and `jobs` as parameters. Tests pass fakes.
+- **Fix from the original guide:** scripts load `.env` with `node --env-file` (or `tsx --env-file`), because nothing else loads it.
 
-### Do it
-
-Paste **Prompt 3**.
-
-### Check
-
-```bash
-npm test
-```
-
-The **Supertest** tests check: login works, bad input is rejected, and a **second user gets 404** when trying to see the first user's study.
-
-### Try it by hand (optional)
-
-```bash
-npm run dev -w apps/api
-curl http://localhost:3000/health
-```
-
-(Port may differ; see the README Claude wrote.)
+**Check it:** `npm test` → `auth.test.ts` and `studies.test.ts` pass. These include "a second user gets 404" and "duplicate email → 409".
 
 ---
 
 ## Step 4: The four AI agents
 
-**Goal:** Add the AI. This is the heart of the project.
+**Goal:** Add the AI: interviewing, extraction, research answers and weekly briefs.
 
-### 4a. Model registry (`src/ai/models.ts`)
+### 4a. Choosing models: `ai/models.ts`
 
-Instead of one model for everything, each task has its own model:
+| Task | Default | Fallback if overloaded |
+| --- | --- | --- |
+| interviewer | `claude-sonnet-5-5` | `claude-haiku-5-5` |
+| extraction | `claude-haiku-5-5` | `claude-sonnet-5-5` |
+| agent | `claude-sonnet-5-5` | `claude-haiku-5-5` |
+| agentDeep | `claude-opus-5-5` | `claude-sonnet-5-5` |
+| report | `claude-sonnet-5-5` | `claude-haiku-5-5` |
+| judge | `qwen` | – |
 
-| Task | Model |
-| --- | --- |
-| interviewer, agent, report | `claude-sonnet-5-5` |
-| extraction | `claude-haiku-5-5` (cheap and fast) |
-| agentDeep | `claude-opus-5-5` (smartest, for "deep" answers) |
-| judge | Qwen |
+- Override any of them with `MODEL_<TASK>`, e.g. `MODEL_EXTRACTION=qwen`.
+- `withFallback()` retries **once** on the fallback model, and only for **429** (rate limited) or **529** (overloaded). Other errors (bad request, wrong key) would fail on any model, so it doesn't retry those.
+- `ai/claude.ts` adds Claude's **server-side refusal fallback** (`fallbacks: "default"`) to every call. If a model declines a request for safety reasons, the API retries it on a suitable backup model by itself.
 
-- You can override any one with an env variable, like `MODEL_EXTRACTION=qwen`.
-- **`withFallback`**: if a model is busy (HTTP **429** too many requests or **529** overloaded), it retries once on a backup model.
+### 4b. Interviewer: `ai/interviewer.ts` (streaming)
 
-### 4b. Qwen provider (`src/ai/providers/qwen.ts`)
+- `max_tokens: 1024`. This fixes the original guide: 400 could all be used up by thinking before any text appeared.
+- `effort: "low"`, because a short chat reply doesn't need deep reasoning, and low effort is faster and cheaper.
+- If the call fails **before** any text was sent, it can fall back to another model. **After** text was sent, it can't, or the expert would see two replies glued together.
+- The route **deletes the saved expert message** and answers **502** on failure, so a retry doesn't store the same answer twice. This is another fix from the guide.
 
-Qwen is a second AI provider. It uses the `openai` npm package pointed at an OpenAI-compatible URL. The URL, key and model id come from `QWEN_BASE_URL`, `QWEN_API_KEY`, `QWEN_MODEL`. Nothing is hard-coded.
+### 4c. Extraction: `ai/extraction.ts` + `ai/grounding.ts` + `jobs/*`
 
-### 4c. The Interviewer (streaming chat)
+- Claude must fill in a **tool** called `record_signals`, whose schema describes exactly the shape we want.
+- **Model rule:** Haiku 5.5 allows **forcing** a specific tool, but only with `thinking: { type: "disabled" }` (a fix from the guide). Sonnet 5.5 and Opus 5.5 don't allow forced tools at all, so for them the code offers the tool with `tool_choice: "auto"` and the prompt asks the model to use it.
+- **zod** checks each signal separately, so one bad item doesn't throw away the good ones.
+- The **grounding filter** keeps a signal only if its quote appears in the **expert's** words. It ignores case, extra spaces and curly quotes.
+- **Queue:** `jobId = interviewId`, so the same interview can't be queued twice. The job deletes and re-inserts signals in **one transaction**, so running it twice gives the same result.
+- **Qwen** (`providers/qwen.ts`) uses the `openai` package against an OpenAI-compatible URL taken from env vars. Its output is checked with the same zod rules and the same grounding filter.
 
-1. The expert sends a message → it is saved in the database.
-2. The API calls Claude with the conversation so far and **streams** the reply back.
-3. When all questions are answered, Claude writes `<<DONE>>`, and the interview is marked **completed**.
+### 4d. Research agent: `ai/researchAgent.ts` + `ai/researchTools.ts`
 
-Fixes included:
-- `max_tokens` is **1024** (400 was too small: thinking could use all of it before any text appeared).
-- If the Claude call fails, return **502** and **delete** the user message just saved, so a retry doesn't create a duplicate.
+- The AI **never writes SQL**. It chooses from four tools: `study_overview`, `vendor_summary`, `sentiment_trend` and `search_quotes`.
+- Our code checks the tool arguments with zod and runs the query with `runAsAgentReader()`, a **read-only** transaction using the **`agent_reader`** role. The `studyId` always comes from **our** code, never from the AI.
+- The loop stops after **6 tool calls**. The last request sets `tool_choice: "none"`, so the model has to answer.
+- `deep: true` uses Opus with `effort: "high"`.
 
-### 4d. The queue and the Extraction worker
+### 4e. Report agent: `ai/reportAgent.ts`
 
-```text
-Interview completed ──► API adds job to BullMQ (jobId = interviewId)
-                                     │
-                                     ▼
-                       Worker picks up the job
-                                     │
-                       Extraction agent reads transcript
-                                     │
-                       Zod checks the output shape
-                                     │
-                 Grounding filter: drop any quote NOT found in the transcript
-                                     │
-                       Save signals in Postgres (one transaction)
-```
+- Collects this week's numbers, the previous four weeks' numbers and recent quotes (read-only), then asks Claude for a brief of under 250 words: top vendors, sentiment change, and three quotes.
+- **Upsert** per `(study, week)`, so re-running in the same week replaces the brief instead of duplicating it.
+- `worker.ts` schedules it every **Monday 08:00 UTC** with BullMQ `upsertJobScheduler`. `npm run report:run` triggers it by hand.
 
-- Using `jobId = interviewId` means the same interview can't be queued twice.
-- The **grounding filter** stops the AI from inventing quotes (called "hallucination").
-- A **transaction** means either all signals are saved or none are.
-- Claude extraction uses a **forced tool call** (the AI must reply in a fixed format), so we pass `thinking: { type: "disabled" }`; forced tool calls don't work with thinking.
+### 4f. Usage logging
 
-### 4e. The Research agent (`POST /api/studies/:id/ask`)
+Every call logs `"llm usage"` with the task, model, input tokens and output tokens. That's how you'll see what each feature costs.
 
-- The researcher asks a question.
-- Claude can call **database tools** (functions your code defines). Your code runs them as the read-only **`agent_reader`** role, limited to that one study.
-- Maximum **6 steps** (tool calls), so it can't loop forever.
-- `deep: true` uses Opus instead of Sonnet.
+**Check it:** `npm test` → `interview.test.ts`, `extraction.test.ts`, `research.test.ts` and `models.test.ts` all pass. They check, among other things:
 
-### 4f. The Report agent
-
-- A new `reports` table (with a migration).
-- A **repeatable BullMQ job** every Monday: for each active study, it uses the research tools and saves a brief (top vendors, sentiment change, three quotes).
-- `GET /api/studies/:id/reports` returns them.
-
-### 4g. Logging
-
-Every AI call logs `response.usage` (tokens used), so you can track cost.
-
-### Do it
-
-Paste **Prompt 4**. It's the biggest step, so read the plan carefully.
-
-> 🧪 Tests **mock** (fake) both Claude and Qwen. They never call a real API, so tests are free and fast.
-
-### Check
-
-- `npm test` passes.
-- A test tries an `INSERT` as the research agent and **gets an error** (proves it's read-only).
-- You can trigger the Report job by hand and a brief is saved.
-- Optional real test: put your `ANTHROPIC_API_KEY` in `.env`, start API + worker, and run an interview with curl.
+- the agent **cannot INSERT**
+- the loop stops at 6 tool calls
+- a Claude failure gives 502 and deletes the message
+- `<<DONE>>` completes the interview and queues extraction
+- Haiku uses a forced tool and Sonnet uses `auto`
 
 ---
 
-## Step 5: Langfuse and OpenTelemetry (watching the AI)
+## Step 5: Langfuse and OpenTelemetry ✅
 
-**Goal:** See everything the AI does: prompts, answers, tokens, cost, time.
+**Goal:** See every AI call (prompt, answer, tokens, cost, time) as one **trace** per interview, from the API through the queue to the worker.
 
-### Why
+### The idea in plain words
 
-AI apps are hard to debug because the AI's output changes. **Observability** lets you open one interview and see every step, from the API, through the queue, into the worker.
+A **trace** is a timeline of one piece of work, drawn as a tree:
 
-### What gets created
+```
+Trace: interview 8ed6…                         (one per interview)
+├─ interview-turn         2.1 s   ← expert message 1
+│  └─ Anthropic Messages  2.0 s   prompt, answer, 1 204 tokens, $0.004
+├─ interview-turn         1.8 s   ← expert message 2
+│  └─ Anthropic Messages  1.7 s
+└─ extraction-job         4.3 s   ← runs after the interview ends
+   └─ extraction (agent)
+      └─ Anthropic Messages       (Haiku, record_signals tool)
+```
 
-- Packages installed with **pinned versions** (Langfuse SDK v6 needs OpenTelemetry SDK below 0.300, so don't upgrade them).
-- `src/instrumentation.ts`: starts tracing. It must load **before** your app, with `node --import`, from **compiled JavaScript** (the `tsx` dev runner breaks this). Dev script: build with `tsc`, then `node --watch --import ./dist/instrumentation.js`.
-- `LangfuseSpanProcessor` with a `shouldExportSpan` rule that keeps Claude spans (from `@arizeai/openinference`). Without it, Claude calls don't reach Langfuse.
-- **Privacy:** emails and phone numbers are masked before they are sent.
-- Traces are **flushed** (sent) on shutdown (SIGTERM).
-- Interviewer, extraction and agent are wrapped in `startActiveObservation`, and `userId` / `sessionId` are attached.
-- **BullMQOtel** connects the API trace to the worker trace, so the whole interview is **one trace**.
-- The four **system prompts** move into Langfuse **prompt management** (edit prompts without redeploying), with a local fallback if Langfuse is down.
-- **Jaeger** is added to docker-compose to view traces locally.
+- **OpenTelemetry (OTel)** is the standard way to record these timelines. Each box above is a **span**.
+- **Langfuse** is a dashboard made for AI apps. It shows the spans with prompts, tokens and cost, and stores your prompts and thumbs-up/down scores.
+- **Jaeger** (in `docker-compose.yml`) is a general trace viewer. It also shows HTTP, database and Redis spans.
 
-### Do it
+**Everything is optional.** With no Langfuse keys and no Jaeger address in `.env`, the log says `tracing off` and the app behaves exactly as before.
 
-1. Create a Langfuse project and put its keys in `.env`.
-2. Paste **Prompt 5**.
+### What was built
 
-### Check
+| File | Why |
+| --- | --- |
+| `apps/api/src/instrumentation.ts` | Turns tracing on **before** the app loads, so libraries can be wrapped as they load. Started with `node --import ./dist/instrumentation.js`. |
+| `apps/api/src/telemetry.ts` | `startTelemetry` / `shutdownTelemetry`, the Langfuse filter, privacy masking, and the `observe()` helper that wraps each agent. |
+| `apps/api/src/ai/prompts.ts` | The four prompts are now templates (`{{topic}}`, `{{questions}}`). They are loaded from Langfuse when configured, otherwise from this file. |
+| `apps/api/src/ai/langfuse.ts` | Langfuse API client and `scoreAnswer` (thumbs up/down becomes a score). |
+| `apps/api/src/scripts/seedPrompts.ts` | `npm run prompts:seed` uploads the four prompts to Langfuse with the `production` label. |
+| `apps/api/test/telemetry.test.ts` | A **fake Claude server** plus the real SDK: sends one interview message and lists the exported spans. |
+| `docker-compose.yml` | Postgres, Redis and **Jaeger** (pinned version). |
 
-Run one interview, then open Langfuse: it should show as **one trace**, with the worker job inside it. Also open Jaeger (usually http://localhost:16686).
+### The rules from the spec, and how each was done
 
-> ⚠️ This step was not tested against a real Langfuse account. If traces don't appear, give Claude the exact error or what you see.
+1. **Pinned versions.** Langfuse SDK v6 needs OTel SDK below 0.300, so `@opentelemetry/sdk-node ~0.223.2`, `auto-instrumentations-node ~0.81.2` and `exporter-trace-otlp-http ~0.223.2` are pinned. Don't upgrade them past that.
+2. **No tsx for the API in dev.** `tsx` installs its own module hooks, which clash with OTel's. So `npm run dev` now compiles with `tsc -b -w` and runs plain `node --watch --import ./dist/instrumentation.js dist/server.js`. Saving a `.ts` file makes tsc rebuild, and then node restarts.
+3. **`shouldExportSpan`.** Langfuse's default filter doesn't recognise the Anthropic instrumentation's name (`@arizeai/openinference-…`), so Claude calls would never reach Langfuse. Our `shouldExportToLangfuse` keeps them, plus BullMQ spans.
+4. **Masking emails and phone numbers.** Langfuse's own `mask` only covers Langfuse fields. The test showed the Claude span **still leaked** the expert's email and phone in its own fields (`input.value`, `llm.input_messages…`). So `MaskingSpanProcessor` runs first on every span and masks all text before any exporter sees it. Dates, decimals and IDs are left alone.
+5. **Flush on SIGTERM.** `server.ts` and `worker.ts` call `shutdownTelemetry()` on shutdown, so the last batch of spans is sent.
+6. **`startActiveObservation` + `propagateAttributes`.** `observe()` wraps the interviewer (`interview-turn`), extraction (`extraction-job` → `extraction`), the research agent and the report agent. It attaches `sessionId` (the interview or study) and `userId` (the researcher).
+7. **One interview = one trace.** Each chat message is a separate HTTP request, and extraction runs later (maybe in another process). So every part creates its trace ID from the **interview ID** (`createTraceId(interviewId)`), and all of them land in the same trace.
+8. **BullMQ telemetry.** `new BullMQOtel()` is passed as `telemetry` to every `Queue` and `Worker`, so Jaeger shows the queue hop too.
+9. **Prompt management.** `npm run prompts:seed` creates version 1 of `interviewer`, `extraction`, `research` and `report` with the label `production`. The app fetches the `production` version (cached for 60 s) and falls back to the local text if Langfuse is down.
+10. **Feedback scores.** The Ask answer's trace ID is made from its `answerId`. A thumbs up/down then becomes a `user-feedback` score on exactly that trace.
+
+### How to turn it on
+
+**Langfuse (recommended):**
+1. Sign up at https://cloud.langfuse.com, create a project, then go to **Settings → API Keys → Create**.
+2. Put the keys in `.env` (remove the `#` in front):
+   ```env
+   LANGFUSE_PUBLIC_KEY=pk-lf-...
+   LANGFUSE_SECRET_KEY=sk-lf-...
+   LANGFUSE_BASE_URL=https://cloud.langfuse.com   # or https://us.cloud.langfuse.com for the US region
+   ```
+3. Run `npm run prompts:seed` once, then restart `npm run dev`. The log should say `tracing on`.
+4. Do an interview. In Langfuse, open **Tracing** and you'll find one trace per interview. **Sessions** groups the turns, and **Prompts** holds the four prompts.
+
+**Jaeger (needs Docker):** run `docker compose up -d jaeger`, set `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318` in `.env`, restart, and open http://localhost:16686.
+
+**Check it:** `npm test` includes `telemetry.test.ts`. It prints `Anthropic Messages` and `interview-turn` as the spans sent to Langfuse, checks that both share the interview's trace ID, and checks that no email or phone number is exported.
 
 ---
 
 ## Step 6: React frontend
 
-**Goal:** Build the screens people actually use.
+**Goal:** The screens researchers and experts actually use.
 
-### What gets created
+**What was built**
 
-| Piece | What it does |
+| File | Why |
 | --- | --- |
-| Vite proxy | In development, sends `/api` requests from the web app to the API server. |
-| `api()` wrapper | One function for all requests, with error handling. |
-| Router | Different pages for different URLs. |
-| TanStack Query hooks | Load and cache data from the API. |
-| Login & studies screens | Sign up, log in, list and create studies. |
-| Study page | Copy share link, date range, vendor table, transcripts with "Load more", **SentimentChart**. |
-| InterviewPage | The expert's streaming chat. Hides `<<DONE>>` from the text. |
-| States | Loading, empty and error messages on every screen. |
-| Weekly signals endpoint | `GET /api/studies/:id/signals/weekly` groups data by week (`date_trunc`), so the chart gets about 50 rows instead of thousands. |
-| Ask box | Ask a question, with a "Deep answer" checkbox. |
-| Thumbs up/down | Feedback on each answer, saved as a **Langfuse score**. |
-| Reports tab | Shows the latest weekly brief. |
+| `vite.config.ts` | Dev server on 5173 that **forwards `/api` to 3000**, so cookies work without CORS. |
+| `api/client.ts` | `api()` sends JSON and the cookie, and throws `ApiRequestError(status, code, message)`. |
+| `api/hooks.ts` | One hook per endpoint using TanStack Query (caching, loading/error states, refetch after changes, "Load more" pagination). |
+| `components/RequireAuth.tsx`, `Layout.tsx` | Redirect to `/login` when logged out, and the top bar with Log out. |
+| `components/States.tsx` | `Loading`, `EmptyState` and `ErrorState`, used on every screen. |
+| `pages/LoginPage.tsx` | Log in or sign up in one form, with friendly error messages (e.g. "email taken"). |
+| `pages/StudiesPage.tsx` | Your studies plus a "New study" form (5–8 questions, checked with the shared schema). |
+| `pages/StudyPage.tsx` | Status buttons (Activate / Close / Reopen), a **copy link** box, and four tabs: **Dashboard** (date range, chart, vendor table), **Transcripts** (Load more, open one), **Ask** (with "Deep answer" and 👍/👎) and **Reports**. |
+| `components/SentimentChart.tsx` + `lib/weekly.ts` | Recharts line chart. The server groups by week (`date_trunc`), so the chart gets ~50 rows, and `toChartRows()` turns them into one row per week. |
+| `pages/InterviewPage.tsx` + `lib/stream.ts` | The expert's chat. Replies stream in, `<<DONE>>` (and half-arrived pieces of it) are hidden, a refresh **resumes** the same interview (the id is saved in localStorage), and on failure your text goes back in the box for a retry. |
+| `styles.css` | One stylesheet with CSS variables, dark mode, focus outlines and a mobile layout. |
 
-### Do it
+**Key ideas**
 
-Paste **Prompt 6**.
+- **Server state vs UI state:** data from the API lives in TanStack Query. Things like "which tab is open" live in `useState`.
+- **Streaming in the browser:** `res.body.getReader()` plus `TextDecoder({ stream: true })`, which correctly joins an emoji that was split between two pieces.
+- **React StrictMode** runs effects twice in development on purpose. `InterviewPage` shares one in-flight request so that doesn't create two interviews.
 
-### Check
-
-```bash
-npm run build
-npm run dev        # start API and web (see README)
-```
-
-In the browser: **sign up → create a study → copy the link → open it in a private window → finish an interview → see the signals on the dashboard.**
+**Check it:** `npm run build` succeeds. `npm test` runs the frontend tests (`stream.test.ts`, `weekly.test.ts`). In the browser you can sign up, create a study, activate it, and finish an interview through the link.
 
 ---
 
 ## Step 7: Tests and evals
 
-**Goal:** Prove the code works, and measure how good the AI is.
+**Done: tests (53 total)**
 
-### Two kinds of checking
+| Test file | What it proves |
+| --- | --- |
+| `api/test/auth.test.ts` | signup + cookie, 409 duplicate email, 400 validation, bad JSON, login/logout, health, JSON 404 |
+| `api/test/studies.test.ts` | 5–8 questions rule, pagination without repeats, bad cursor, **ownership 404**, status update |
+| `api/test/interview.test.ts` | draft study refused, streaming works, **502 + message deleted**, `<<DONE>>` completes + queues, resume |
+| `api/test/extraction.test.ts` | grounding filter, invalid signals dropped, idempotent job, Haiku forced tool vs Sonnet auto |
+| `api/test/research.test.ts` | seed has 30 signals, **agent_reader cannot write or read users**, agent loop, Opus for deep, 6-step cap, reports upsert, dashboard data |
+| `api/test/models.test.ts` | registry + env override, fallback only on 529, cursor + date helpers |
+| `web/src/lib/*.test.ts` | stream parser (markers, split emoji), weekly grouping |
 
-| Kind | Question it answers | Example |
-| --- | --- | --- |
-| **Tests** | Does the code work? | "Signup returns 409 for a duplicate email." |
-| **Evals** | Is the AI good? | "Out of 10 transcripts, how many vendors did extraction find correctly?" |
+How the tests stay fast and free:
 
-### What gets created
+- Every file gets its **own in-memory PGlite** database.
+- Claude is replaced by `fakeAnthropic()` in `test/helpers.ts`, which also **records** every call so tests can check the parameters sent.
 
-- Unit tests and API tests against a separate test database (`insightpulse_test`), with a mocked LLM.
-- `evals/cases.json`: **10 hand-written transcripts** with the correct answers.
-- A **Langfuse experiment**: a dataset, `runExperiment` with:
-  - a **vendor-recall** evaluator (did it find the right vendors?),
-  - an **LLM judge** (Qwen grades the answer; its JSON is checked with zod).
-- `npm run eval` runs it. The score goes in the README.
+**To do: evals** (Prompt 7). Ten hand-written transcripts in `evals/cases.json`, a vendor-recall score, an LLM judge (Qwen, output checked with zod), a Langfuse dataset run, and `npm run eval`, with the score written into the README.
 
-### Do it
+**Check it:** `npm test`
 
-Paste **Prompt 7**.
+---
 
-### Check
+## Step 8: Docker ⏳ (not built yet)
 
-```bash
-npm test          # all tests pass
-npm run eval      # creates a dataset run in Langfuse
+**Goal:** Run everything with one command, the same way it will run in the cloud.
+
+**Plan:** a multi-stage `apps/api/Dockerfile` (one image for both the API and the worker), `.dockerignore`, and a `docker-compose.yml` with `postgres:17`, `redis:7`, `api`, `worker` and `jaeger`. Copy every workspace's `package.json` before `npm ci`.
+
+Switching from PGlite is just two lines in `.env`:
+
+```env
+DATABASE_URL=postgres://insightpulse:insightpulse@localhost:5432/insightpulse
+REDIS_URL=redis://localhost:6379
 ```
 
+Then run `npm run db:migrate`, start `npm run worker -w @insightpulse/api` in a second terminal, and you're on the "real" setup.
+
 ---
 
-## Step 8: Docker
+## Step 9: AWS with CDK ⏳ (not built yet)
 
-**Goal:** Run the whole app with one command, the same way it will run in the cloud.
+> 💸 Create a **$50 monthly AWS budget alert** first.
 
-### What gets created
+**Plan:**
 
-- A **multi-stage** `apps/api/Dockerfile`: one stage builds the code, a smaller final stage runs it. The **same image** runs both the API and the worker (only the start command differs).
-- `.dockerignore` so `node_modules` and `.env` don't get copied into the image.
-- `migrate.ts` to run migrations inside the container.
-- `api`, `worker` and `jaeger` services in `docker-compose.yml`.
-- `ENV NODE_OPTIONS="--import ./dist/instrumentation.js"` so tracing starts first.
+- **Network and data:** a VPC, RDS Postgres 17, ElastiCache Redis.
+- **Compute:** ECS services for the API and the worker, behind a load balancer.
+- **Frontend:** S3 + CloudFront, with an SPA rewrite so page refreshes work.
+- **Secrets and monitoring:** keys in Secrets Manager, an ADOT collector sending traces to X-Ray, and a CloudWatch alarm on 5xx errors that emails you through SNS.
 
-### Important fix included
+Run `cdk synth` and `cdk diff`, **read the diff**, then deploy to a test account. `app.set("trust proxy", 1)` is already in `app.ts` for the load balancer.
 
-`npm ci -w ...` can fail if other workspaces' `package.json` files are missing. So the Dockerfile copies **every** workspace's `package.json` before `npm ci`.
+---
 
-### Do it
+## Step 10: CI/CD and monitoring ⏳ (not built yet)
 
-Paste **Prompt 8**.
+**Plan:** `.github/workflows/ci.yml` runs lint, tests and build on every pull request, and deploys on merge to `main`. It logs in to AWS with GitHub OIDC, so no AWS keys are stored in GitHub. It will also add a request ID in every log line, a metric for failed extraction jobs, and a note in the README about daily LLM spend.
 
-### Check
+Remember: nothing is pushed to GitHub without your OK.
 
-```bash
-docker compose up --build
-curl http://localhost:3000/health
+---
+
+## Extra: RAG over company policies ✅
+
+**Goal:** Let the AI answer using your company's own rules (pricing, refunds, data, AI usage) from uploaded documents.
+
+### Training vs fine-tuning vs RAG
+
+| | What changes | Can we do it with Claude? |
+| --- | --- | --- |
+| **Training** | Building the model's brain from scratch, using huge amounts of text | No, only Anthropic does this |
+| **Fine-tuning** | Adjusting an existing model's brain with your examples | Not for these Claude models, and not needed for documents |
+| **RAG** (Retrieval-Augmented Generation) | Nothing in the model. For each question we **find** the right passages and **give** them to Claude together with the question | **Yes, this is what we built** |
+
+RAG is like an open-book exam: Claude doesn't memorise your policies, it looks them up every time. Edit a policy, re-upload it, and the next answer uses the new version.
+
+### The RAG flow in this app
+
+```
+UPLOAD (once per document)                         ASK (every question)
+policy.pdf                                         "Do we use client data to train AI?"
+  │ 1. extract text      lib/documentText.ts         │ 5. Research agent calls search_policies
+  ▼                                                  ▼
+plain text                                         question → embed (or keywords)
+  │ 2. cut into chunks   lib/chunking.ts             │ 6. find closest chunks  ai/policyStore.ts
+  ▼                                                  ▼
+~10 chunks of ~1000 characters                     top 5 passages + document title
+  │ 3. embed (optional)  ai/embeddings.ts            │ 7. Claude reads them and answers,
+  ▼                                                  ▼    quoting the policy
+4. save: documents + document_chunks tables        answer in the Ask tab
 ```
 
-Push one interview through, then see its trace in Jaeger. The whole stack runs from **one command**.
+### Two kinds of search
 
----
-
-## Step 9: AWS with CDK
-
-**Goal:** Describe the cloud setup in code, and preview it. **Don't deploy yet.**
-
-> 💸 **Before anything else:** create a **$50 monthly AWS budget alert** in the AWS console (Billing → Budgets). Cloud resources cost money while they run.
-
-### What the AWS setup contains
-
-| AWS service | Plain meaning | Used for |
+| Mode | Needs | Finds |
 | --- | --- | --- |
-| **VPC** | Your private network in AWS | Keeps the database off the public internet |
-| **RDS Postgres 17** | Managed Postgres | The database |
-| **ElastiCache** | Managed Redis | The queue |
-| **ECS** | Runs Docker containers | API and worker |
-| **Load balancer** | Front door for the API | Sends traffic to the API containers |
-| **S3 + CloudFront** | File storage + global fast delivery | Hosts the React app (with SPA rewrite so page refresh works) |
-| **Secrets Manager** | Safe store for keys | Langfuse (and other) keys |
-| **ADOT collector** | AWS's OpenTelemetry sidecar | Sends traces to **X-Ray** (image tag is pinned, never `latest`) |
-| **CloudWatch alarm + SNS** | Monitoring + email alerts | Emails you when there are 5xx errors |
+| **Keyword** (default) | nothing | Chunks containing the same words. "money back" does **not** find "refunds". |
+| **Meaning** (embeddings) | `VOYAGE_API_KEY` in `.env` | Chunks with similar **meaning**. "money back" **does** find the refunds section. |
 
-Also: `config.ts` now builds the database URL from `DB_*` parts, `WEB_ORIGIN` is optional, and "trust proxy" is on (needed behind a load balancer).
+An **embedding** is a list of 1024 numbers that describes what a text means. Similar meanings give similar numbers. The database stores them in a `vector` column (the **pgvector** extension) and finds the closest ones with **cosine distance**.
 
-### Do it
+Anthropic doesn't make an embedding model. **Voyage AI** is the one Anthropic recommends. To turn it on:
+1. Create a free account at https://www.voyageai.com and create an API key.
+2. In `.env`, set `VOYAGE_API_KEY=pa-...`, then restart `npm run dev`.
+3. **Re-upload** your documents. Only documents uploaded while the key is set get embeddings; the Policies page shows "by meaning" or "by keyword" for each one.
 
-Paste **Prompt 9**. Claude runs `cdk synth` (generate) and `cdk diff` (show what would change), then **stops**.
+### Files
 
-### Check
+| File | Why |
+| --- | --- |
+| `apps/api/src/lib/documentText.ts` | Reads text from PDF (`unpdf`), Word (`mammoth`), .txt and .md |
+| `apps/api/src/lib/chunking.ts` | Cuts text into ~1000-character chunks with a 150-character overlap |
+| `apps/api/src/ai/embeddings.ts` | Calls Voyage AI to turn text into embeddings |
+| `apps/api/src/ai/policyStore.ts` | `ingestDocument` (save) and `searchPolicies` (meaning or keyword search) |
+| `apps/api/src/ai/researchTools.ts` | New `search_policies` tool for the Research agent (read-only role) |
+| `apps/api/src/routes/documents.ts` | `GET/POST /api/documents`, `DELETE /api/documents/:id`, `POST /api/documents/search` |
+| `apps/web/src/pages/PoliciesPage.tsx` | Upload, list, delete and **Test search** (shows exactly what the AI would get) |
+| `apps/api/drizzle/0005_policy_documents.sql` | `documents` + `document_chunks` tables, the vector extension and the agent_reader grant |
+| `docs/sample-policies/ai-platform-usage-policy.md` | A sample US AI SaaS usage policy to test with (not legal advice) |
 
-1. **Read the diff yourself.** Ask Claude to explain anything you don't understand.
-2. Deploy to a **test** account: `npx cdk deploy`.
-3. Secrets tip: when you update a secret with `aws secretsmanager put-secret-value`, send **every** key again, because it replaces the whole JSON.
+### Safety choices
 
-> ⚠️ Not tested against a real AWS account. Expect to fix small things.
+- Policies are per account: other users can never search yours (tested).
+- Only the **Ask** tab (Research agent) uses them, never the customer interview, so internal rules aren't shown to customers.
+- The agent searches as the **read-only** `agent_reader` role, like its other tools.
 
----
+**Try it:** open **Policies** in the top menu and upload `docs/sample-policies/ai-platform-usage-policy.md`. Use **Test search** with "refund", then "money back", and compare. Then, in a study's Ask tab, ask: *"According to our policy, do we use client data to train AI?"*
 
-## Step 10: CI/CD and monitoring
-
-**Goal:** Every pull request is tested automatically; every merge to `main` deploys automatically.
-
-### What gets created
-
-- `.github/workflows/ci.yml` with two jobs:
-  - **test**: lint, tests, build (runs on every pull request).
-  - **deploy**: runs on merge to `main`. Uses **GitHub OIDC** to log in to AWS (no long-lived AWS keys stored in GitHub). Runs migrations after deploy.
-- A **request ID** in every log line and an `X-Request-Id` header, so you can follow one request through the logs.
-- A metric for **failed extraction jobs**.
-- A note in the README about **daily LLM spending**.
-- The workflow is checked with `actionlint` if installed.
-
-### Do it
-
-1. Push your repo to GitHub.
-2. Paste **Prompt 10**.
-3. Set up the AWS OIDC role and add its ARN to the GitHub repo settings (Claude will explain exactly).
-
-### Check
-
-Open a pull request → lint, tests and build run. Merge to `main` → it deploys.
-
----
-
-## Final checklist
-
-- [ ] `npm run lint`, `npm test` and `npm run build` pass from a clean clone.
-- [ ] `docker compose up --build` runs the app, and one interview shows as a trace in **both** Jaeger and Langfuse.
-- [ ] `npm run eval` has a score recorded in the README.
-- [ ] A **$50 monthly AWS budget alert** exists before the first `cdk deploy`.
-- [ ] **No keys in Git**: `.env` is ignored; production keys live only in Secrets Manager.
-- [ ] Steps 5, 9 and 10 are tested against your real Langfuse, AWS and GitHub accounts.
+**Check it:** `npm test` → `policies.test.ts` covers PDF reading, chunking, keyword search, meaning search (with a fake embedding model), the agent's tool under the read-only role, privacy between accounts, and delete.
 
 ---
 
@@ -626,31 +761,27 @@ Open a pull request → lint, tests and build run. Merge to `main` → it deploy
 
 | Problem | What to try |
 | --- | --- |
-| `docker compose up` fails | Is Docker Desktop running? Is port 5432 or 6379 already in use? |
-| "Cannot find module ... .js" | With NodeNext, relative imports must end in `.js` even in `.ts` files. |
-| `require is not defined` | Use `import`, never `require`. |
-| Env variable is `undefined` | Did you start with `node --env-file=.env`? Is the variable in `.env`? |
-| Claude API returns 429 / 529 | Busy/overloaded. `withFallback` retries once on a backup model; wait and retry. |
-| No traces in Langfuse | Check the keys, check `shouldExportSpan` keeps `@arizeai/openinference` spans, and that `instrumentation.ts` loads first via `--import`. |
-| Tests call the real API | They shouldn't. Ask Claude to check the mocks. |
-| Lost after a big change | `git diff` shows what changed; `git checkout .` throws away uncommitted changes (careful!). |
-
-### General way to fix any error
-
-1. Copy the **full** error message.
-2. Paste it into Claude Code: "I ran `<command>` and got this error. Explain what it means and fix it."
-3. Ask "why did this happen?" so you learn, not just fix.
+| `Invalid environment variables: JWT_SECRET...` | Set a 32+ character `JWT_SECRET` in `.env`. |
+| AI features say "ANTHROPIC_API_KEY is not set" | Add your key to `.env` and restart `npm run dev`. |
+| PGlite errors, or the seed hangs | Another process has the database open. Stop `npm run dev` first. To start completely fresh, delete `apps/api/.data`. |
+| "This study is not accepting interviews" | Click **Activate** on the study page. |
+| `Cannot find module './x.js'` | Relative imports in the backend must end in `.js`. |
+| `require is not defined` | Use `import`, never `require` (ESLint blocks it). |
+| Port 3000 or 5173 already in use | Close the old terminal, or change `PORT` in `.env`. |
+| Tests fail after editing `schema.ts` | Run `npm run db:generate -w @insightpulse/api` to create the migration. |
+| Anything else | Copy the **full** error into Claude Code: "I ran X and got this. Explain what it means and fix it." Then ask "why did it happen?" |
 
 ---
 
-## Suggested learning order (if you want to go slower)
+## Exercises to learn the code
 
-If ten big steps feel like too much, split them:
+Try these yourself (or with Claude Code in plan mode). Each one touches several layers of the app.
 
-1. Steps 1–3 → you have a normal web backend. Spend time reading this code; it's classic backend development.
-2. Step 4 → learn how to call an AI, stream, use tools and queues.
-3. Step 6 → learn React by reading the screens.
-4. Steps 5 and 7 → learn how to observe and measure AI.
-5. Steps 8–10 → learn Docker, cloud and automation.
+1. **Easy:** add a 9th seed vendor quote and re-run `npm run db:seed`. Where does it show up?
+2. **Easy:** change the interviewer's greeting in `routes/public.ts` → `openingMessage()`.
+3. **Medium:** add a "Last 7 days" option to `RANGES` in `StudyPage.tsx`.
+4. **Medium:** add a `negative_quotes` research tool to `researchTools.ts`. You'll need its zod schema, its tool description and a `case` in the switch.
+5. **Medium:** show the total number of signals on the study page. You'll need a new query in `db/queries.ts`, a route, a hook and a component.
+6. **Harder:** let researchers delete a study. You'll need a `DELETE /api/studies/:id` route with an ownership check, a test that a second user gets 404, and a button with a confirm step.
 
-Good luck. Build one step, understand it, commit it, then move on. 🚀
+Build one, run `npm test`, commit, and move on. 🚀

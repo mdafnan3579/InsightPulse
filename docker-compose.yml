@@ -1,0 +1,41 @@
+# =====================================================================
+# docker-compose.yml — the services InsightPulse talks to, on your laptop.
+# WHY: instead of installing Postgres, Redis and Jaeger by hand, Docker runs
+# each one in a container with one command:  docker compose up -d
+# (Step 8 adds the api, worker and web containers to this file.)
+# Without Docker the app still runs: it uses PGlite and in-process jobs.
+# =====================================================================
+services:
+  # The real database. In .env:
+  # DATABASE_URL=postgres://insightpulse:insightpulse@localhost:5432/insightpulse
+  postgres:
+    # Postgres 17 with the pgvector extension (needed for policy search)
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: insightpulse
+      POSTGRES_PASSWORD: insightpulse
+      POSTGRES_DB: insightpulse
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U insightpulse"]
+      interval: 5s
+      retries: 10
+
+  # The job queue and shared rate-limit counters. In .env:
+  # REDIS_URL=redis://localhost:6379
+  redis:
+    image: redis:7
+    ports: ["6379:6379"]
+
+  # Step 5: Jaeger shows every trace (HTTP, database, Redis, Claude calls).
+  # Open http://localhost:16686. In .env:
+  # OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0 # pinned, never "latest"
+    ports:
+      - "16686:16686" # web UI
+      - "4318:4318" # OTLP over HTTP (where the app sends traces)
+
+volumes:
+  pgdata:

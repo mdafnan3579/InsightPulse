@@ -1,0 +1,37 @@
+{
+  "name": "insightpulse",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "infra"
+  ],
+  "scripts": {
+    "build": "tsc -b && npm run build -w @insightpulse/web",
+    "typecheck": "tsc -b && npm run typecheck -w @insightpulse/web",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "clean": "tsc -b --clean",
+    "dev": "npm run build -w @insightpulse/shared && concurrently -n api,web -c blue,magenta \"npm run dev -w @insightpulse/api\" \"npm run dev -w @insightpulse/web\"",
+    "test": "tsc -b && npm test -w @insightpulse/api && npm test -w @insightpulse/web",
+    "db:migrate": "npm run db:migrate -w @insightpulse/api",
+    "db:seed": "npm run db:seed -w @insightpulse/api",
+    "report:run": "npm run report:run -w @insightpulse/api",
+    "prompts:seed": "npm run prompts:seed -w @insightpulse/api"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^24.19.5",
+    "concurrently": "^9.2.5",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.75.0"
+  }
+}
